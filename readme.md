@@ -4,7 +4,7 @@
 
 OnePolis API is a social media monitoring and sentiment analysis service for telecom companies in Albania.
 
-The API collects comments from multiple platforms and analyzes brand reputation using sentiment analysis.
+The API collects comments from multiple platforms and analyzes brand reputation using sentiment analysis. 
 
 Currently supported companies:
 
