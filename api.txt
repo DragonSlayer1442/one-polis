@@ -1,0 +1,14 @@
+/api/scrape → merr komentet nga web + facebook + instagram dhe i ruan në Supabase me company
+http://192.168.100.5:3000/api/scrape?company=One%20Albania
+
+/api/analyzecomments → analizon komentet e një kompanie
+http://192.168.100.5:3000/api/analyzecomments?company=One%20Albania
+
+/api/compare → krahason 2 kompani
+http://192.168.100.5:3000/api/compare?company1=One%20Albania&company2=Vodafone%20Albania
+
+/api/alerts → crisis detection
+http://192.168.100.5:3000/api/alerts?company=One%20Albania
+
+/api/suggestions → përdor OpenAI për rekomandime
+http://192.168.100.5:3000/api/suggestions?company1=One%20Albania&company2=Vodafone%20Albania
