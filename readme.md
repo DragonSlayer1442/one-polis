@@ -35,9 +35,6 @@ Database:
 
 * Supabase (PostgreSQL)
 
-Hosting:
-
-* Vercel
 
 APIs:
 
@@ -115,32 +112,3 @@ node server.js
 
 ---
 
-## Deployment
-
-The API can be deployed easily on Vercel.
-
-Steps:
-
-1. Push the project to GitHub
-2. Import the repository into Vercel
-3. Add environment variables
-4. Deploy
-
----
-
-## Database Schema
-
-comments table
-
-id
-company
-platform
-sentiment
-text
-created_at
-
----
-
-## License
-
-MIT
