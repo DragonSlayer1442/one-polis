@@ -16,6 +16,8 @@ const openai = new OpenAI({
 
 const app = express()
 
+app.use(express.static("public"))
+
 app.use(cors())
 app.use(express.json())
 
@@ -200,8 +202,14 @@ app.get("/api/suggestions", async (req,res)=>{
 })
 
 
-app.listen(process.env.PORT,"0.0.0.0",()=>{
+const PORT = Number(process.env.PORT) || 3000
+const HOST = process.env.HOST || "0.0.0.0"
 
-  console.log("API running")
+const server = app.listen(PORT, HOST, () => {
+  console.log(`API running on http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}`)
+})
 
+server.on("error", (err) => {
+  console.error("SERVER LISTEN ERROR:", err)
+  process.exitCode = 1
 })

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ONE Polis AI – Campaign Intelligence Platform</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <!-- Login -->
+  <div id="login" class="login">
+    <div class="login-grid"></div>
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="mark">1</div>
+        <div>
+          <div class="login-title">ONE Polis</div>
+          <div class="login-sub">AI Campaign Intelligence</div>
+        </div>
+      </div>
+      <form id="login-form" class="login-form">
+        <input class="field" type="email" placeholder="Email" required />
+        <input class="field" type="password" placeholder="Password" required />
+        <button class="btn" type="submit">Login</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- App -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="logo">1</div>
+        <div class="product">
+          <strong>ONE Polis</strong>
+          <span>Campaign intelligence</span>
+        </div>
+      </div>
+      <nav id="nav" class="nav"></nav>
+    </aside>
+
+    <div class="content">
+      <div class="topbar">
+        <div class="top-left">
+          <div class="top-brand" aria-label="ONE Polis">
+            <div class="top-logo">1</div>
+            <div class="top-brand-text">ONE Polis</div>
+          </div>
+        </div>
+
+        <div id="top-search" class="search">
+          <input id="global-search" type="text" placeholder="Search mentions, campaigns, keywords…" />
+          <small>Ctrl+K</small>
+        </div>
+
+        <div id="top-page-title" class="top-page-title hidden"></div>
+
+        <div class="top-actions">
+          <button id="refresh" class="iconbtn" title="Refresh">↻</button>
+          <button id="notif" class="iconbtn" title="Notifications">
+            🔔
+          </button>
+          <div id="profile" class="avatar" title="Profile">OP</div>
+        </div>
+      </div>
+
+      <main id="main"></main>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
+

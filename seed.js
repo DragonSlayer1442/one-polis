@@ -9,6 +9,7 @@ async function seed() {
     fs.readFileSync("./comments.json")
   )
 
+
   const { error } = await supabase
     .from("comments")
     .insert(comments)
