@@ -1,4 +1,4 @@
-/* ONE Polis AI – Frontend (no build tools) */
+/* One Albania – Frontend (no build tools) */
 
 const API_BASE = "";
 
@@ -39,6 +39,8 @@ function setAuthed(value) {
 let demoAlerts = [];
 let demoAlertUnread = false;
 let demoAlertScheduled = false;
+
+let insightsMode = "default";
 
 function setNotifUnread(next) {
   demoAlertUnread = Boolean(next);
@@ -142,6 +144,30 @@ function scheduleDemoAlert(state) {
 
 function $(sel) {
   return document.querySelector(sel);
+}
+
+async function apiPostJson(url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {})
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    try {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ""));
+      fr.onerror = () => reject(new Error("Could not read file"));
+      fr.readAsDataURL(file);
+    } catch (e) {
+      reject(e);
+    }
+  });
 }
 
 function escapeHtml(str) {
@@ -398,6 +424,108 @@ function renderPageSkeleton(title, subtitle) {
   `;
 }
 
+function parseInsights(text, state) {
+  const raw = String(text || "").trim();
+
+  const all = Object.values(state?.analyze || {}).flat();
+  const counts = { positive: 0, neutral: 0, negative: 0 };
+  for (const c of all) {
+    const s = (c.sentiment || "neutral").toLowerCase();
+    if (counts[s] !== undefined) counts[s]++;
+  }
+  const total = all.length || 0;
+  const negPct = total ? Math.round((counts.negative / total) * 100) : 0;
+  const posPct = total ? Math.round((counts.positive / total) * 100) : 0;
+  const crisis = Boolean(state?.alerts?.crisis);
+  const keywords = Array.isArray(state?.keywords) ? state.keywords : [];
+  const topTopics = keywords
+    .slice()
+    .sort((a, b) => Number(b?.ratio || 0) - Number(a?.ratio || 0))
+    .slice(0, 5)
+    .map((k) => String(k?.word || "").trim())
+    .filter(Boolean);
+
+  const cleanLine = (s) => {
+    let t = String(s || "");
+    t = t.replace(/\r/g, "");
+    t = t.replace(/^\s*(#{1,6})\s*/g, "");
+    t = t.replace(/\*\*(.*?)\*\*/g, "$1");
+    t = t.replace(/__(.*?)__/g, "$1");
+    t = t.replace(/`([^`]*)`/g, "$1");
+    t = t.replace(/[“”]/g, '"');
+    t = t.replace(/[’]/g, "'");
+    t = t.replace(/^\s*["']+/, "");
+    t = t.replace(/["']+\s*$/, "");
+    t = t.replace(/^\s*\d+[\.\)]\s*/, "");
+    t = t.replace(/^\s*[-•]+\s*/, "");
+    t = t.replace(/\s+/g, " ").trim();
+    return t;
+  };
+
+  const inferTone = (s) => {
+    const txt = String(s || "");
+    const isBad = /risk|decline|drop|negative|crisis|warning|issue|problem|fix|concern|urgent|bad|poor|worse|complaint/i.test(txt);
+    const isGood = /improve|increase|boost|strengthen|opportunity|recommend|should|try|positive|growth|success|good|strong|healthy/i.test(txt);
+    return isBad ? "bad" : isGood ? "good" : "";
+  };
+
+  const summaryCards = [
+    { title: "Mentions analyzed", text: total ? `${total} total mentions` : "No mentions yet", type: total ? "" : "" },
+    { title: "Positive sentiment", text: total ? `${posPct}% positive` : "—", type: posPct >= 50 ? "good" : "" },
+    { title: "Negative sentiment", text: total ? `${negPct}% negative` : "—", type: crisis || negPct >= 25 ? "bad" : negPct <= 15 && total ? "good" : "" },
+    { title: "Top topics", text: topTopics.length ? topTopics.join(", ") : "—", type: "" }
+  ];
+
+  // If the backend provides a suggestion string, show it as cleaned recommendations.
+  // Also always include the summary + full raw text so it never feels incomplete.
+  const cleanedLines = raw
+    ? raw
+        .split(/\n+/)
+        .map(cleanLine)
+        .filter((l) => l && l.length >= 6)
+    : [];
+
+  // Merge super-short headline-like fragments with the next line when possible.
+  const merged = [];
+  for (let i = 0; i < cleanedLines.length; i++) {
+    const cur = cleanedLines[i];
+    const next = cleanedLines[i + 1];
+    if (cur && cur.length <= 22 && next && next.length >= 24) {
+      merged.push(`${cur}: ${next}`);
+      i++;
+      continue;
+    }
+    merged.push(cur);
+  }
+
+  const recommendations = merged.slice(0, 10).map((t, idx) => ({
+    title: `Recommendation ${idx + 1}`,
+    text: t,
+    type: inferTone(t)
+  }));
+
+  const generatedNextSteps = [];
+  if (crisis) {
+    generatedNextSteps.push("Review the last 10 negative comments and tag the top 3 causes (coverage, pricing, support).");
+    generatedNextSteps.push("Prepare a public response and a short FAQ; escalate issues to support.");
+    generatedNextSteps.push("Pause or adjust the highest-spend creatives until sentiment stabilizes.");
+  } else if (total) {
+    generatedNextSteps.push("Reply to the newest comments within 2 hours to increase engagement.");
+    generatedNextSteps.push("Publish 1 short-form video and 1 value post this week to test reach." );
+    generatedNextSteps.push("Track trending topics and create 1 post addressing the top pain point." );
+  } else {
+    generatedNextSteps.push("Click refresh (↻) to fetch mentions.");
+    generatedNextSteps.push("Set primary company + competitor in Settings.");
+  }
+
+  return {
+    summaryCards,
+    recommendations,
+    nextSteps: generatedNextSteps,
+    fullText: raw
+  };
+}
+
 function renderDashboardPage(state) {
   const { settings, alerts, analyze, compare, keywords, suggestions, timeline } = state;
 
@@ -513,9 +641,9 @@ function renderDashboardPage(state) {
               <div class="sub">Clear, actionable suggestions</div>
             </div>
           </div>
-          <div style="margin-top:10px;font-size:12px;line-height:1.45;color:#e3e5ff;white-space:pre-wrap;">${
-            escapeHtml(suggestions || "").trim() || "Run monitoring to generate AI playbook insights."
-          }</div>
+          <div style="margin-top:12px;">
+            <button id="open-ai-insights" class="btn" type="button">View AI Insights</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1188,7 +1316,7 @@ function renderChatMessage(m) {
     ? `<div class="chat-cards">${p.cards
         .map(
           (c) => `
-          <div class="chat-card">
+          <div class="chat-card${c?.tone === "good" ? " good" : c?.tone === "bad" ? " bad" : ""}">
             <div class="k">${escapeHtml(c.k)}</div>
             <div class="v">${escapeHtml(c.v)}</div>
             <div class="m">${escapeHtml(c.meta || "")}</div>
@@ -1213,7 +1341,11 @@ function renderChatMessage(m) {
 
   const actions = Array.isArray(p.actions)
     ? `<div class="chat-actions">${p.actions
-        .map((a) => `<button class="chipbtn" type="button" data-route="${escapeHtml(a.route)}">${escapeHtml(a.label)}</button>`)
+        .map((a) => {
+          const ra = a?.action ? `data-action="${escapeHtml(a.action)}"` : `data-route="${escapeHtml(a.route || "")}"`;
+          const topicAttr = a?.topic ? `data-topic="${escapeHtml(a.topic)}"` : "";
+          return `<button class="chipbtn" type="button" ${ra} ${topicAttr}>${escapeHtml(a.label)}</button>`;
+        })
         .join("")}</div>`
     : "";
 
@@ -1277,6 +1409,12 @@ function renderInsightsChatPage(state) {
         </div>
 
         <div class="chat-composer">
+          <div class="modebar" id="insights-modebar">
+            <button class="modepill" type="button" data-mode="default">Default</button>
+            <button class="modepill" type="button" data-mode="ad">Ad Analyzer</button>
+          </div>
+
+          <div class="modepanel" id="mode-default">
           <div class="chat-chips" id="chat-chips">
             ${suggested.map((s) => `<button class="chipbtn" type="button" data-prompt="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join("")}
           </div>
@@ -1284,6 +1422,24 @@ function renderInsightsChatPage(state) {
           <div class="chat-input">
             <input id="chat-input" class="field" placeholder="Ask anything…" />
             <button id="chat-send" class="btn" type="button">Send</button>
+          </div>
+          </div>
+
+          <div class="modepanel hidden" id="mode-ad">
+            <div class="sub" style="margin:0 0 6px 0;">Upload image or video</div>
+            <div class="ad-row">
+              <input id="ad-file" class="field" type="file" accept="image/*,video/*" />
+              <select id="ad-platform" class="field">
+                <option value="">Platform…</option>
+                <option value="Instagram">Instagram</option>
+                <option value="Facebook">Facebook</option>
+                <option value="TikTok">TikTok</option>
+              </select>
+              <button id="ad-send" class="btn" type="button">Analyze</button>
+            </div>
+            <div style="margin-top:10px;">
+              <input id="ad-caption" class="field" placeholder="Caption (optional)" />
+            </div>
           </div>
         </div>
       </div>
@@ -1653,6 +1809,19 @@ async function renderApp() {
       const send = $("#chat-send");
       const chips = $("#chat-chips");
       const messagesEl = $("#chat-messages");
+      const modebar = $("#insights-modebar");
+      const modeDefault = $("#mode-default");
+      const modeAd = $("#mode-ad");
+      const modeCaptions = $("#mode-captions");
+      const modeStrategy = $("#mode-strategy");
+      const adFile = $("#ad-file");
+      const adCaption = $("#ad-caption");
+      const adPlatform = $("#ad-platform");
+      const adSend = $("#ad-send");
+      const capTopic = $("#cap-topic");
+      const capSend = $("#cap-send");
+      const strTopic = $("#str-topic");
+      const strSend = $("#str-send");
 
       const scrollToBottom = () => {
         try {
@@ -1672,6 +1841,30 @@ async function renderApp() {
         scrollToBottom();
         mountChatCompareCharts(state);
       });
+
+      const setMode = (next) => {
+        insightsMode = next || "default";
+        try {
+          const panels = [modeDefault, modeAd, modeCaptions, modeStrategy];
+          for (const p of panels) p?.classList.add("hidden");
+          if (insightsMode === "default") modeDefault?.classList.remove("hidden");
+          if (insightsMode === "ad") modeAd?.classList.remove("hidden");
+          if (insightsMode === "captions") modeCaptions?.classList.remove("hidden");
+          if (insightsMode === "strategy") modeStrategy?.classList.remove("hidden");
+          const pills = Array.from(modebar?.querySelectorAll?.("button[data-mode]") || []);
+          for (const b of pills) b.classList.toggle("active", b.getAttribute("data-mode") === insightsMode);
+        } catch {}
+      };
+
+      setMode(insightsMode);
+
+      if (modebar) {
+        modebar.onclick = (e) => {
+          const b = e.target?.closest?.("button[data-mode]");
+          const m = b?.getAttribute?.("data-mode");
+          if (m) setMode(m);
+        };
+      }
 
       const doSend = (text) => {
         const t = String(text || "").trim();
@@ -1703,6 +1896,161 @@ async function renderApp() {
         }, 2000);
       };
 
+      const doModeThinking = (label) => {
+        const qid = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const msgs = loadChat();
+        msgs.push(makeUserMsg(label));
+        msgs.push(makeAiThinkingMsg(qid));
+        saveChat(msgs);
+        renderInsightsThread(state);
+        return qid;
+      };
+
+      const replaceThinkingWith = (qid, payload) => {
+        const next = loadChat();
+        const idx = next.findIndex((m) => m?.role === "ai" && m?.payload?.thinking && m?.payload?.qid === qid);
+        const answer = makeAiMsg(payload);
+        if (idx >= 0) next[idx] = answer;
+        else next.push(answer);
+        saveChat(next);
+      };
+
+      const doCaptions = async () => {
+        const topic = String(capTopic?.value || "").trim();
+        if (!topic) return;
+        if (insightsBusy) return;
+        insightsBusy = true;
+        const qid = doModeThinking(`Caption Generator: ${topic}`);
+        try {
+          const out = await apiPostJson("/api/ai/captions", { topic });
+          const data = out?.data || null;
+          const hashtags = Array.isArray(data?.hashtags) ? data.hashtags : [];
+          const list = [
+            { platform: "Instagram", text: data?.instagram_caption || "" },
+            { platform: "Facebook", text: data?.facebook_caption || "" },
+            { platform: "TikTok", text: data?.tiktok_caption || "" }
+          ].filter((x) => String(x.text || "").trim());
+
+          const payload = {
+            title: "Caption Generator",
+            paragraph: "Here are platform-tailored captions you can use right away. Adjust the first line to match your offer details and keep the CTA consistent.",
+            cards: [
+              { k: "Hashtags", v: hashtags.length ? String(hashtags.length) : "—", meta: "Suggested" },
+              { k: "CTA", v: String(data?.call_to_action || "—").slice(0, 28), meta: "Short" }
+            ],
+            list,
+            suggestion: hashtags.length ? hashtags.join(" ").slice(0, 160) : "Add 5–10 niche hashtags + 1–2 brand tags.",
+            actions: [
+              { label: "Open Insights", route: "#/insights" }
+            ]
+          };
+
+          replaceThinkingWith(qid, payload);
+        } catch (e) {
+          replaceThinkingWith(qid, {
+            title: "Caption Generator",
+            paragraph: `Could not generate captions. ${String(e?.message || e)}`
+          });
+        } finally {
+          insightsBusy = false;
+          renderInsightsThread(state);
+        }
+      };
+
+      const doStrategy = async () => {
+        const topic = String(strTopic?.value || "").trim();
+        if (!topic) return;
+        if (insightsBusy) return;
+        insightsBusy = true;
+        const qid = doModeThinking(`Campaign Strategy: ${topic}`);
+        try {
+          const out = await apiPostJson("/api/ai/strategy", { topic });
+          const d = out?.data || {};
+          const pick = (arr, label) =>
+            (Array.isArray(arr) ? arr : []).slice(0, 6).map((t) => ({ platform: label, text: String(t || "").trim() })).filter((x) => x.text);
+
+          const list = [
+            ...pick(d.campaign_ideas, "Campaign ideas"),
+            ...pick(d.promotion_strategies, "Promotion"),
+            ...pick(d.engagement_strategies, "Engagement"),
+            ...pick(d.posting_strategies, "Posting"),
+            ...pick(d.audience_targeting, "Targeting"),
+            ...pick(d.budget_allocation_ideas, "Budget")
+          ].slice(0, 18);
+
+          replaceThinkingWith(qid, {
+            title: "Campaign Strategy Suggestions",
+            paragraph: "Here are practical, creative strategy ideas you can apply immediately. Start with 1 core offer narrative, then build a weekly content cadence around it.",
+            cards: [
+              { k: "Ideas", v: String((Array.isArray(d.campaign_ideas) ? d.campaign_ideas.length : 0) || list.length), meta: "Generated" },
+              { k: "Focus", v: "Reach + Conversion", meta: "Default" }
+            ],
+            list,
+            suggestion: "Pick 1 idea, define KPI + audience, then A/B test creatives weekly.",
+            actions: [
+              { label: "Open Dashboard", route: "#/dashboard" },
+              { label: "View Alerts", route: "#/alerts" }
+            ]
+          });
+        } catch (e) {
+          replaceThinkingWith(qid, {
+            title: "Campaign Strategy Suggestions",
+            paragraph: `Could not generate strategy. ${String(e?.message || e)}`
+          });
+        } finally {
+          insightsBusy = false;
+          renderInsightsThread(state);
+        }
+      };
+
+      const doAdAnalyze = async () => {
+        const f = adFile?.files?.[0];
+        if (!f) return;
+        if (insightsBusy) return;
+        insightsBusy = true;
+        const qid = doModeThinking(`Ad Analyzer: ${f.name}`);
+        try {
+          const dataUrl = await readFileAsDataUrl(f);
+          const caption = String(adCaption?.value || "").trim();
+          const platform = String(adPlatform?.value || "").trim();
+          const out = await apiPostJson("/api/ai/ad-analyze", { dataUrl, mediaType: f.type || "", caption, platform });
+          const d = out?.data || {};
+          const score = Number(d.ad_score || 0);
+          const list = [];
+          const ww = Array.isArray(d.what_works_well) ? d.what_works_well : [];
+          const wi = Array.isArray(d.what_to_improve) ? d.what_to_improve : [];
+          for (const t of ww.slice(0, 6)) list.push({ platform: "What works", text: String(t || "") });
+          for (const t of wi.slice(0, 6)) list.push({ platform: "Improve", text: String(t || "") });
+
+          const goodCards = ww.slice(0, 3).map((t) => ({ k: "What works", v: String(t || "").slice(0, 60), meta: "Strength", tone: "good" }));
+          const badCards = wi.slice(0, 3).map((t) => ({ k: "Improve", v: String(t || "").slice(0, 60), meta: "Opportunity", tone: "bad" }));
+
+          replaceThinkingWith(qid, {
+            title: "Ad Analyzer",
+            paragraph: "Here's a structured evaluation of your ad creative with specific improvements to increase reach and engagement.",
+            cards: [
+              { k: "Ad score", v: String(isFinite(score) && score ? score : "—"), meta: "1–100" },
+              { k: "Visual quality", v: String(d.attention_visual_quality || "—"), meta: "Attention" },
+              { k: "Message clarity", v: String(d.message_clarity || "—"), meta: "Comprehension" },
+              ...goodCards,
+              ...badCards
+            ].slice(0, 7),
+            suggestion: String(d.suggested_caption || "").slice(0, 220) || "Add a clear benefit + a single CTA.",
+            actions: [
+              { label: "Generate captions", action: "generate-captions", topic: String(d.suggested_caption || platform || "ad campaign") }
+            ]
+          });
+        } catch (e) {
+          replaceThinkingWith(qid, {
+            title: "Ad Analyzer",
+            paragraph: `Could not analyze ad. ${String(e?.message || e)}`
+          });
+        } finally {
+          insightsBusy = false;
+          renderInsightsThread(state);
+        }
+      };
+
       if (send) send.onclick = () => doSend(input?.value);
       if (input) {
         input.onkeydown = (e) => {
@@ -1720,11 +2068,53 @@ async function renderApp() {
         };
       }
 
+      if (adSend) adSend.onclick = () => doAdAnalyze();
+      if (capSend) capSend.onclick = () => doCaptions();
+      if (strSend) strSend.onclick = () => doStrategy();
+
       // action buttons in answers
-      $("#chat-messages")?.addEventListener?.("click", (e) => {
-        const b = e.target?.closest?.("button[data-route]");
-        const r = b?.getAttribute?.("data-route");
-        if (r) location.hash = r;
+      $("#chat-messages")?.addEventListener?.("click", async (e) => {
+        const routeBtn = e.target?.closest?.("button[data-route]");
+        const route = routeBtn?.getAttribute?.("data-route");
+        if (route) { location.hash = route; return; }
+
+        const actionBtn = e.target?.closest?.("button[data-action]");
+        const action = actionBtn?.getAttribute?.("data-action");
+        if (action === "generate-captions") {
+          const topic = actionBtn?.getAttribute?.("data-topic") || "ad campaign";
+          if (insightsBusy) return;
+          insightsBusy = true;
+          const qid = doModeThinking(`Generate captions for: ${topic}`);
+          try {
+            const out = await apiPostJson("/api/ai/captions", { topic });
+            const data = out?.data || {};
+            const hashtags = Array.isArray(data?.hashtags) ? data.hashtags : [];
+            const list = [
+              { platform: "Instagram", text: data?.instagram_caption || "" },
+              { platform: "Facebook", text: data?.facebook_caption || "" },
+              { platform: "TikTok", text: data?.tiktok_caption || "" }
+            ].filter((x) => String(x.text || "").trim());
+
+            replaceThinkingWith(qid, {
+              title: "Generated Captions",
+              paragraph: "Platform-tailored captions based on your ad analysis. Adjust the first line to match your offer details.",
+              cards: [
+                { k: "Hashtags", v: hashtags.length ? String(hashtags.length) : "—", meta: "Suggested", tone: "good" },
+                { k: "CTA", v: String(data?.call_to_action || "—").slice(0, 28), meta: "Short" }
+              ],
+              list,
+              suggestion: hashtags.length ? hashtags.join(" ").slice(0, 160) : "Add 5–10 niche hashtags + 1–2 brand tags."
+            });
+          } catch (err) {
+            replaceThinkingWith(qid, {
+              title: "Generated Captions",
+              paragraph: `Could not generate captions. ${String(err?.message || err)}`
+            });
+          } finally {
+            insightsBusy = false;
+            renderInsightsThread(state);
+          }
+        }
       });
     }
   } catch (err) {
@@ -1756,6 +2146,98 @@ async function renderApp() {
       setAuthed(false);
       renderApp();
     });
+  }
+
+  // AI Insights overlay for dashboard
+  if (routeKey === "dashboard") {
+    const openBtn = $("#open-ai-insights");
+    const overlay = $("#ai-insights-overlay");
+    const closeBtn = $("#close-ai-insights");
+    const content = $("#ai-insights-content");
+
+    if (openBtn && overlay && content) {
+      openBtn.addEventListener("click", () => {
+        overlay.classList.remove("hidden");
+        // Show loading screen
+        content.innerHTML = `
+          <div class="ai-loading">
+            <div class="ai-loading-spinner"></div>
+            <div class="ai-loading-text">Loading AI Insights...</div>
+            <div class="ai-loading-dots">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+        `;
+        // After 2 seconds, show the actual content
+        setTimeout(() => {
+          const suggestions = lastState?.suggestions || "";
+          const model = parseInsights(suggestions, lastState);
+          content.innerHTML = `
+            <div class="ai-insights-section">
+              <div class="ai-insights-section-head">
+                <div>
+                  <div class="ai-insights-h">Dashboard Summary</div>
+                  <div class="ai-insights-sub">Snapshot based on the current dashboard data.</div>
+                </div>
+              </div>
+              <div class="ai-insights-grid">
+                ${(model?.summaryCards || []).map((i) => `
+                  <div class="ai-insight-card ${escapeHtml(i.type || "")}">
+                    <h3>${escapeHtml(i.title || "")}</h3>
+                    <p>${escapeHtml(i.text || "")}</p>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+
+            <div class="ai-insights-section">
+              <div class="ai-insights-section-head">
+                <div>
+                  <div class="ai-insights-h">Recommendations</div>
+                  <div class="ai-insights-sub">Cleaned and grouped from the AI output (no markdown artifacts).</div>
+                </div>
+              </div>
+              <div class="ai-insights-grid">
+                ${(model?.recommendations || []).map((i) => `
+                  <div class="ai-insight-card ${escapeHtml(i.type || "")}">
+                    <h3>${escapeHtml(i.title || "")}</h3>
+                    <p>${escapeHtml(i.text || "")}</p>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+
+            <div class="ai-insights-section">
+              <div class="ai-insights-section-head">
+                <div>
+                  <div class="ai-insights-h">Next actions (practical)</div>
+                  <div class="ai-insights-sub">Concrete steps you can take today based on the current risk level.</div>
+                </div>
+              </div>
+              <div class="ai-next">
+                ${(model?.nextSteps || []).map((t) => `<div class="ai-next-item">${escapeHtml(t)}</div>`).join("")}
+              </div>
+            </div>
+
+            <div class="ai-insights-section">
+              <div class="ai-insights-section-head">
+                <div>
+                  <div class="ai-insights-h">Full AI output</div>
+                  <div class="ai-insights-sub">For completeness (everything returned by the AI).</div>
+                </div>
+              </div>
+              <div class="ai-fulltext">${escapeHtml(String(model?.fullText || "") || "No AI output available yet.")}</div>
+            </div>
+          `;
+        }, 2000);
+      });
+    }
+
+    if (closeBtn && overlay) {
+      closeBtn.addEventListener("click", () => {
+        overlay.classList.add("hidden");
+      });
+    }
   }
 }
 

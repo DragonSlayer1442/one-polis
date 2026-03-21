@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ONE Polis AI – Campaign Intelligence Platform</title>
+  <title>One Albania – Campaign Intelligence Platform</title>
+  <link rel="icon" href="/assets/logo.jpg" type="image/jpeg" />
+  <link rel="apple-touch-icon" href="/assets/logo.jpg" />
   <link rel="stylesheet" href="/app.css" />
 </head>
 <body>
@@ -12,9 +14,9 @@
     <div class="login-grid"></div>
     <div class="login-card">
       <div class="login-brand">
-        <div class="mark">1</div>
+        <div class="mark"><img src="/assets/logo.jpg" alt="One Albania" /></div>
         <div>
-          <div class="login-title">ONE Polis</div>
+          <div class="login-title">One Albania</div>
           <div class="login-sub">AI Campaign Intelligence</div>
         </div>
       </div>
@@ -30,9 +32,9 @@
   <div id="app" class="app hidden">
     <aside class="sidebar">
       <div class="sidebar-top">
-        <div class="logo">1</div>
+        <div class="logo"><img src="/assets/logo.jpg" alt="One Albania" /></div>
         <div class="product">
-          <strong>ONE Polis</strong>
+          <strong>One Albania</strong>
           <span>Campaign intelligence</span>
         </div>
       </div>
@@ -42,9 +44,9 @@
     <div class="content">
       <div class="topbar">
         <div class="top-left">
-          <div class="top-brand" aria-label="ONE Polis">
-            <div class="top-logo">1</div>
-            <div class="top-brand-text">ONE Polis</div>
+          <div class="top-brand" aria-label="One Albania">
+            <div class="top-logo"><img src="/assets/logo.jpg" alt="One Albania" /></div>
+            <div class="top-brand-text">One Albania</div>
           </div>
         </div>
 
@@ -66,6 +68,15 @@
 
       <main id="main"></main>
     </div>
+  </div>
+
+  <!-- AI Insights Overlay -->
+  <div id="ai-insights-overlay" class="overlay hidden">
+    <div class="overlay-header">
+      <button id="close-ai-insights" class="btn secondary" type="button">← Back to Dashboard</button>
+      <h2>AI Insights</h2>
+    </div>
+    <div id="ai-insights-content" class="overlay-content"></div>
   </div>
 
   <!-- Charts -->
